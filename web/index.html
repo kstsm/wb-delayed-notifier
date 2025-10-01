@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WB Delayed Notifier</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+        }
+        h2 {
+            color: #666;
+            border-bottom: 2px solid #eee;
+            padding-bottom: 10px;
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        input, textarea, select {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        input[type=number]::-webkit-outer-spin-button,
+        input[type=number]::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-right: 10px;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        .result {
+            margin-top: 15px;
+            padding: 10px;
+            border-radius: 4px;
+            white-space: pre-wrap;
+            font-family: monospace;
+        }
+        .success {
+            background-color: #d4edda;
+            border: 1px solid #c3e6cb;
+            color: #155724;
+        }
+        .error {
+            background-color: #f8d7da;
+            border: 1px solid #f5c6cb;
+            color: #721c24;
+        }
+        .info {
+            background-color: #d1ecf1;
+            border: 1px solid #bee5eb;
+            color: #0c5460;
+        }
+    </style>
+</head>
+<body>
+    <h1>WB Delayed Notifier</h1>
+    
+    <div class="container">
+        <h2>Создание уведомления</h2>
+        <form id="createForm">
+            <div class="form-group">
+                <label for="userId">Telegram ID:</label>
+                <input type="number" id="userId" required>
+            </div>
+            <div class="form-group">
+                <label for="message">Сообщение:</label>
+                <textarea id="message" rows="3" required>Тестовое уведомление!</textarea>
+            </div>
+            <div class="form-group">
+                <label for="specificTime">Дата и время отправки:</label>
+                <input type="datetime-local" id="specificTime" min="">
+            </div>
+            <button type="submit">Создать уведомление</button>
+        </form>
+        <div id="createResult" class="result" style="display: none;"></div>
+    </div>
+
+    <div class="container">
+        <h2>Проверка статуса</h2>
+        <form id="statusForm">
+            <div class="form-group">
+                <label for="notificationId">Notification ID:</label>
+                <input type="text" id="notificationId" placeholder="Вставьте ID из создания уведомления" required>
+            </div>
+            <button type="submit">Проверить статус</button>
+        </form>
+        <div id="statusResult" class="result" style="display: none;"></div>
+    </div>
+
+    <div class="container">
+        <h2>Отмена уведомления</h2>
+        <form id="cancelForm">
+            <div class="form-group">
+                <label for="cancelId">Notification ID:</label>
+                <input type="text" id="cancelId" placeholder="Вставьте ID уведомления для отмены" required>
+            </div>
+            <button type="submit">Отменить уведомление</button>
+        </form>
+        <div id="cancelResult" class="result" style="display: none;"></div>
+    </div>
+
+    <div class="container">
+        <h2>Все уведомления</h2>
+        <button onclick="getAllNotifications()">Получить все уведомления</button>
+        <div id="allResult" class="result" style="display: none;"></div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:8080';
+
+        document.addEventListener('DOMContentLoaded', function() {
+            const now = new Date();
+            now.setMinutes(now.getMinutes() + 1);
+            document.getElementById('specificTime').min = now.toISOString().slice(0, 16);
+        });
+
+        function updateTimeInfo() {
+            const specificTime = document.getElementById('specificTime').value;
+            const timeInfo = document.getElementById('timeInfo');
+            
+            if (specificTime) {
+                const sendAt = new Date(specificTime);
+                const now = new Date();
+                const diff = sendAt - now;
+                
+                if (diff > 0) {
+                    timeInfo.className = 'result info';
+                } else {
+                    timeInfo.textContent = `Выбранное время уже прошло!`;
+                    timeInfo.className = 'result error';
+                }
+                timeInfo.style.display = 'block';
+            } else {
+                timeInfo.style.display = 'none';
+            }
+        }
+
+        document.getElementById('specificTime').addEventListener('change', updateTimeInfo);
+        document.getElementById('createForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const userId = Number(document.getElementById('userId').value);
+
+            const message = document.getElementById('message').value;
+            const specificTime = document.getElementById('specificTime').value;
+            
+            if (!specificTime) {
+                showResult('createResult', { error: 'Выберите дату и время отправки' }, false);
+                return;
+            }
+            
+            const sendAt = new Date(specificTime).toISOString();
+            
+            const payload = {
+                user_id: userId,
+                payload: JSON.stringify({ text: message }),
+                send_at: sendAt
+            };
+
+            try {
+                const response = await fetch(`${API_BASE}/notify`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                const result = await response.json();
+                showResult('createResult', result, response.ok);
+                
+                if (response.ok && result.result && result.result.id) {
+                    document.getElementById('notificationId').value = result.result.id;
+                    document.getElementById('cancelId').value = result.result.id;
+                    
+                    setTimeout(() => {
+                        checkStatus(result.result.id);
+                    }, 1000);
+                }
+            } catch (error) {
+                showResult('createResult', { error: error.message }, false);
+            }
+        });
+
+        document.getElementById('statusForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const id = document.getElementById('notificationId').value;
+            
+            try {
+                const response = await fetch(`${API_BASE}/notify/${id}`);
+                const result = await response.json();
+                showResult('statusResult', result, response.ok);
+            } catch (error) {
+                showResult('statusResult', { error: error.message }, false);
+            }
+        });
+
+        document.getElementById('cancelForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const id = document.getElementById('cancelId').value;
+            
+            try {
+                const response = await fetch(`${API_BASE}/notify/${id}`, {
+                    method: 'DELETE'
+                });
+                
+                if (response.ok) {
+                    showResult('cancelResult', { message: 'notification cancelled successfully' }, true);
+                } else {
+                    const result = await response.json();
+                    showResult('cancelResult', result, false);
+                }
+            } catch (error) {
+                showResult('cancelResult', { error: error.message }, false);
+            }
+        });
+
+        async function getAllNotifications() {
+            try {
+                const response = await fetch(`${API_BASE}/notifications`);
+                const result = await response.json();
+                showResult('allResult', result, response.ok);
+            } catch (error) {
+                showResult('allResult', { error: error.message }, false);
+            }
+        }
+
+        async function checkStatus(id) {
+            try {
+                const response = await fetch(`${API_BASE}/notify/${id}`);
+                const result = await response.json();
+                showResult('statusResult', result, response.ok);
+                
+                if (response.ok && result.result === 'scheduled') {
+                    setTimeout(() => checkStatus(id), 5000);
+                }
+            } catch (error) {
+                showResult('statusResult', { error: error.message }, false);
+            }
+        }
+
+        function showResult(elementId, data, isSuccess) {
+            const element = document.getElementById(elementId);
+            element.style.display = 'block';
+            element.className = `result ${isSuccess ? 'success' : 'error'}`;
+            element.textContent = JSON.stringify(data, null, 2);
+        }
+    </script>
+</body>
+</html>

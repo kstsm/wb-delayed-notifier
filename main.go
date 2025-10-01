@@ -1,5 +1,7 @@
 package main
 
+import "github.com/kstsm/wb-delayed-notifier/cmd"
+
 func main() {
-	//In process...
+	cmd.Run()
 }
