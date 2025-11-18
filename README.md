@@ -25,7 +25,7 @@ git clone https://github.com/kstsm/wb-delayed-notifier
 ### 2. Настройка переменных окружения
 Создайте `.env` файл, скопировав в него значения из `env.example`:
 ```bash
-cp env.example .env
+cp .env.example .env
 ```
 
 Отредактируйте `.env` файл и укажите необходимые параметры:
